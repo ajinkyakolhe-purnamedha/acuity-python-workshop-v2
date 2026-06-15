@@ -97,7 +97,7 @@ resp.choices[0].message.content   # -> "high"
 
 One hosted model, billed per token, no weights to manage. **The prompt is the spec** — role, constraints, output shape (more in §3).
 
-<div class="code-along">▶ Code-along now → notebook: module-10 §1 — classify, extract, summarize a support ticket</div>
+<div class="code-along">▶ Code-along now → notebook: module-10 §1 — classify + summarize a support ticket</div>
 ---
 # 1.4 · Multimodal — not just text
 
