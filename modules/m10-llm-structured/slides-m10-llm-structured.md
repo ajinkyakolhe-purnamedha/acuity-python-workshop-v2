@@ -18,7 +18,7 @@ footer: "Acuity Training · Day 4 of 4"
 
 You have a tested, CI-green catalog with a typed client. Today you bolt an **LLM agent** onto it — and lock it under the **same** testing discipline.
 
-- **M10** — the LLM as a *task engine*; structured output + the improvement ladder
+- **M10** — the *power* of LLMs: closed APIs, open models, and your first validated LLM app
 - **M11** — tools = functions; the plan→act→observe loop
 - **M12** ⭐ — test the AI: shape & behaviour, not prose
 
@@ -30,7 +30,7 @@ Catch-up: `cp -r ../project/checkpoints/day-4-start/. .`
 
 | Module | ~40 min teach | 80 min lab |
 |---|---|---|
-| M10 | LLM as task engine + structured output | Lab 10: NL query → `CatalogQuery` |
+| M10 | Power of LLMs: APIs · open models · first app | Lab 10: classify a Product + NL query → `CatalogQuery` |
 | M11 | Tools as functions + agent loop | Lab 11: build `CatalogAgent` |
 | M12 ⭐ | **Testing AI tools & outputs** | Lab 12: test the agent |
 
@@ -39,10 +39,24 @@ End-of-day: an agentic, **tested** Python system on your laptop — no new frame
 <!-- _class: title -->
 
 # Module 10
-## The LLM as a Task Engine
-**~40 min · then 80 min lab** — aim a text-in/text-out engine at a task, then improve it up a ladder
+## The Power of LLMs
+**~40 min · then 80 min lab** — what LLMs can do (closed & open), then build your first validated LLM feature
 ---
-# 10.1 · AI → ML → GenAI → Agentic
+# Module 10 — three sections
+
+1. **Closed-source API power** — one hosted engine, many tasks (OpenAI; Gemini is the same shape)
+2. **Open-source power** — models you run yourself, no API key (`transformers`)
+3. **Your first LLM app** — prompt → structured output → **validate** → ready for M11
+
+The first two show *what's possible*. The third is the part Lab 10 makes you build.
+---
+<!-- _class: title -->
+
+# Section 1
+## Closed-source API power
+one API call, many tasks
+---
+# 1.1 · AI → ML → GenAI → Agentic
 
 ```text
 AI           any system that "appears intelligent"
@@ -53,7 +67,7 @@ Agentic AI   GenAI + tools + a loop + a goal
 
 The **agent is the loop around the LLM**, not the LLM itself. The LLM is a stateless string-to-string machine; the state — **tools, memory, goals — lives in *your* code.** That's why Day 1–3 Python matters: you write the loop.
 ---
-# 10.2 · The LLM is a task engine
+# 1.2 · The LLM is a task engine
 
 Text in → text out, **aimed at a task.** Every useful call is one of a handful of tasks:
 
@@ -66,44 +80,133 @@ Text in → text out, **aimed at a task.** Every useful call is one of a handful
 | **transform** | reshaped text (NL → JSON) |
 | **reason** | a decision + which tool to call next |
 
-Each is **spec'able**: define the input, the output shape, the constraints. M11's tools are just "reason → pick a task."
+Each is **spec'able**: define the input, output shape, constraints. M11's tools are just "reason → pick a task."
 ---
-# 10.3 · Tokens · context · cost · latency
+# 1.3 · One API call does all of them
+
+Same method, different prompt — the task lives in the words, not the API.
+
+```python
+resp = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{"role": "system", "content": "Classify ticket priority: high/low."},
+              {"role": "user", "content": ticket.subject}],
+)
+resp.choices[0].message.content   # -> "high"
+```
+
+One hosted model, billed per token, no weights to manage. **The prompt is the spec** — role, constraints, output shape (more in §3).
+
+<div class="code-along">▶ Code-along now → notebook: module-10 §1 — classify, extract, summarize a support ticket</div>
+---
+# 1.4 · Multimodal — not just text
+
+The hosted frontier models take **more than text**:
+
+- **Vision in** — an image + "what's broken in this photo?" → text
+- **Audio in** — a recording → a transcript (or an answer)
+- **Image out** — a prompt → a generated image
+
+Same `create()` shape, different content parts. The task-engine idea is unchanged — only the modality of "text in" widens.
+---
+# 1.5 · Gemini — same shape, different vendor
+
+Closed-source isn't one company. Google's **Gemini** API has the **same request shape**: a model id, a list of messages, a structured response.
+
+```python
+# conceptually identical — swap the client + model id, keep the pattern
+client = genai_client(...)
+client.chat(model="gemini-1.5-flash", messages=[...])
+```
+
+We use **OpenAI** for the rest of the course (M11/M12 agent). Point: the *pattern* is portable; vendors are swappable. Don't marry your code to one.
+---
+# 1.6 · Tokens · context · cost · latency
 
 | | what it is | rule of thumb |
 |---|---|---|
 | Token | piece of a word | ≈ ¾ of an English word |
 | Context | tokens visible at once | 128k for `gpt-4o-mini` |
-| Input cost | ₹/$ per M input tokens | ~$0.15 / M in |
-| Output cost | ₹/$ per M output tokens | ~$0.60 / M out |
+| Input cost | per M input tokens | ~$0.15 / M in |
+| Output cost | per M output tokens | ~$0.60 / M out |
 | Latency | time to first token | ~500 ms TTFT + ~50 tok/s |
 
 One agent step ≈ **500–2000 in + 100–300 out** tokens. A multi-step agent multiplies that — budget per call, cap the steps.
 ---
-# 10.4 · Specifying a task = the prompt
+<!-- _class: title -->
 
-The prompt is the spec. Three parts carry 80% of the result:
+# Section 2
+## Open-source LLM power
+models you run yourself — no API key
+---
+# 2.1 · Why open-source at all
+
+The hosted API is easy — but sometimes you can't or shouldn't use it:
+
+| Reason | Why open-source wins |
+|---|---|
+| **Privacy / PII** | data never leaves your machine — no third party |
+| **Cost at scale** | millions of calls: your hardware beats per-token billing |
+| **Offline** | runs with no network |
+| **Control** | you own the weights — pin a version, fine-tune freely |
+
+Trade-off: *you* run the infra. For a demo, a laptop CPU is enough.
+---
+# 2.2 · `pipeline()` — one line to a task
+
+Hugging Face `transformers` wraps "load model → preprocess → infer → postprocess" into **one call**:
+
+```python
+from transformers import pipeline
+clf = pipeline("zero-shot-classification",
+               model="typeform/distilbert-base-uncased-mnli")
+clf("my iPhone won't charge", candidate_labels=["urgent", "billing", "hardware"])
+# -> {'labels': ['hardware', 'urgent', ...], 'scores': [0.91, 0.06, ...]}
+```
+
+Pick the **task string**; the pipeline pulls a suitable model. No prompt engineering — the task *is* the model.
+
+<div class="code-along">▶ Code-along now → notebook: module-10 §2 — zero-shot classify + NER live; ASR / caption / translate shown</div>
+---
+# 2.3 · Closed vs open — when to reach for which
+
+| | Closed API (OpenAI/Gemini) | Open-source (`transformers`) |
+|---|---|---|
+| Setup | API key, 1 line | download weights, run infra |
+| Best at | broad reasoning, generation, agents | one narrow task, at scale |
+| Data | leaves your machine | stays local |
+| Cost | per token | hardware up front |
+
+Rule of thumb: **prototype + reason** on a closed API; **a fixed, high-volume task** (classify every ticket) is where a small local model pays off.
+---
+<!-- _class: title -->
+
+# Section 3
+## Your first LLM app
+prompt → structured output → **validate**
+---
+# 3.1 · Context window + the prompt is the spec
+
+The model has **no memory** between calls — everything it knows for *this* call is the **context window** you send. The prompt is the spec; three parts carry 80% of the result:
 
 1. **Role** — who the model is ("assistant for a product catalog")
-2. **Constraints** — what it must / must not do ("prefer one accurate tool call")
+2. **Constraints** — what it must / must not do
 3. **Output shape** — JSON? prose? a single label?
 
 ```python
-SYSTEM_PROMPT = (
-    "You answer questions about a product catalog using the given tools. "
-    "Prefer a single accurate tool call over several speculative ones."
-)
+SYSTEM_PROMPT = ("You convert catalog questions into a structured filter. "
+                 "Respond with JSON matching the schema; use null for unmentioned fields.")
 ```
 
 Skip the "you are a world-class expert" theatre — it buys nothing.
 ---
-# 10.5 · Structured output = the extraction task, rigorously
+# 3.2 · Structured output = the extract task, rigorously
 
-The "extract" task, done so the answer is **machine-readable, not English you re-parse.** Declare the shape as Pydantic (Day 2 returns), ask for JSON mode:
+Make the answer **machine-readable, not English you re-parse.** Declare the shape as Pydantic (Day-2 returns), ask for JSON mode:
 
 ```python
 class CatalogQuery(BaseModel):
-    category: str | None = Field(None, description="Restrict to this category.")
+    category: str | None = Field(None, description="Restrict to this category, or null for all.")
     max_price: float | None = Field(None, ge=0)
     in_stock_only: bool = False
 ```
@@ -115,7 +218,7 @@ resp = client.chat.completions.create(model="gpt-4o-mini", messages=[...],
 
 `Field(description=...)` is the spec the model reads. **Make the LLM speak your schema.**
 ---
-# 10.6 · Always validate the output
+# 3.3 · Always validate the output
 
 The LLM *promised* JSON in your shape — don't take its word. Parse through Pydantic, exactly like a request body Day 2:
 
@@ -126,67 +229,50 @@ query = CatalogQuery.model_validate_json(raw)   # raises on bad shape
 
 Same **boundary discipline** as Day 2: the LLM is just another **untrusted source**. Validate at the edge; the rest of your code gets a clean, typed object.
 
-<div class="code-along">▶ Code-along now → notebook: module-10 cells 2→6 — start at cell 2 (classify ticket priority), then extract a TicketQuery in JSON mode + validate it</div>
+<div class="code-along">▶ Code-along now → notebook: module-10 §3 — extract a TicketQuery in JSON mode, then validate it</div>
 ---
-# 10.7 · The improvement ladder
+# 3.4 · When the output isn't good enough — the ladder
 
-Output not good enough? Climb — **only as far as the task needs:**
+Climb **only as far as the task needs:**
 
 | Rung | Fix it by… | Reach for it when… |
 |---|---|---|
-| **Prompt** | clearer role / constraints / examples-in-prompt | first thing, always |
-| **Few-shot** | 2–5 examples in the prompt | format keeps drifting |
+| **Prompt** | clearer role / constraints / examples | first thing, always |
 | **RAG** | retrieve facts, inject as context | model lacks *your* knowledge |
-| **Fine-tune** | retrain weights on labeled data | one narrow task, high volume |
+| **Fine-tune** | retrain weights on labeled data | one narrow task, high volume, fixed format |
 
-Most tasks never leave rung 1. Don't fine-tune what a better prompt fixes.
+Most tasks never leave rung 1. Fine-tuning teaches a **skill / format**, not facts — and the held-out check it needs **is the golden-eval you build in M12.** *(Shown, not run today.)*
 ---
-# 10.8 · Fine-tuning — what & when
+# 3.5 · Responsible AI — the minimum
 
-Adjust the model's **weights** on labeled examples → **better / cheaper / more consistent** at **one narrow task**.
-
-| Worth it | Not worth it |
-|---|---|
-| high-volume, repetitive task | low volume (prompt is fine) |
-| fixed, narrow output format | task still changing |
-| cut latency / cost at scale | injecting **knowledge** → use **RAG** |
-
-It teaches a **skill / format**, not facts. A task that's still moving is a moving target — don't tune it yet.
----
-# 10.9 · Fine-tuning workflow (shown, not run)
-
-```python
-# 1. data: JSONL of examples — NL query → CatalogQuery, the same pairs Lab 10 produces
-# {"messages": [{"role":"user","content":"electronics under 5000"},
-#               {"role":"assistant","content":"{\"category\":\"Electronics\",...}"}]}
-
-job = client.fine_tuning.jobs.create(
-    training_file=file_id, model="gpt-4o-mini")   # 2. train
-```
-
-3. **Eval the tuned model vs the base model on a held-out set** — keep it only if it wins.
-4. Deploy by **swapping the model id string** — one line.
-
-Data lives **outside** the code (Day 2 / M6 CSV). And that held-out eval **is exactly the golden-eval you build in M12.**
----
-# 10.10 · Responsible AI — the minimum
-
-- **PII** — don't send personal data to a third-party LLM without consent + a DPA
+- **PII** — don't send personal data to a third-party LLM without consent + a DPA (this is also a reason to reach for §2's local models)
 - **Hallucination** — the model can invent numbers; **verify with a tool before acting**
 - **Cost / runaway** — cap `max_steps` on every agent (M11), so a confused loop fails loudly
 
 Not a course on responsible AI — but your boss *will* ask these three.
 ---
+# 3.6 · → M11: the LLM becomes an agent
+
+Today: **one call**, structured + validated. Next module: wrap it in a **loop** and give it **tools** (your Day-2 `APIClient`).
+
+```text
+§3 today         one validated call:  text -> CatalogQuery
+M11 next         loop + tools:        question -> [pick tool -> run -> observe] -> answer
+```
+
+The validation discipline you just learned is what keeps the loop trustworthy.
+---
 <!-- _class: lab -->
 
-# 🧪 Lab 10 — NL Query → Catalog Filter
+# 🧪 Lab 10 — Classify a Product, then NL → Filter
 
 **80 min** · open `labs/lab-10-nl-query-filter/README.md`
 
-You'll build (on your `Product` catalog):
+**Part A — open-source (≈20 min):** zero-shot classify a `Product` from its name + description with a local `transformers` pipeline; compare the guess to the real category.
+
+**Part B — your first LLM app (≈60 min):** on your `Product` catalog
 - `CatalogQuery` — Pydantic schema with `Field(description=...)`
 - `parse_nl_query(prompt)` — one LLM call, JSON mode, Pydantic validation
 - `apply_query(query, api)` — pure-Python filter over the `APIClient`
 
 End state: typing **"electronics under 5000 in stock"** returns the right rows.
-**Stretch:** generate a fine-tuning JSONL from the catalog + a held-out eval harness.
