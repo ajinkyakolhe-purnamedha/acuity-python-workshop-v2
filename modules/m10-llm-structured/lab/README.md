@@ -1,8 +1,28 @@
-# Lab 10 — Natural-Language Query → Catalog Filter
+# Lab 10 — Classify a Product, then NL Query → Catalog Filter
 
-**~80 min · Day 4 · Module 10** — make the LLM speak your schema, not English you re-parse.
+**~80 min · Day 4 · Module 10** — first feel an open-source model (Part A), then make a closed LLM speak your schema (Part B).
 
-Concepts → `codealong/module-10.ipynb`. One LLM call — **no agent loop, no tools** (that's Lab 11). Reuses Day-2 `APIClient` + the Day-3 injection seam, except the injected object is now the **LLM client**.
+**Part A (open-source, ~20 min):** a standalone local classifier — no key, no server.
+**Part B (your first LLM app, ~60 min):** one LLM call → validated `CatalogQuery` → pure-Python filter over the Day-2 `APIClient`. Concepts → `codealong/module-10.ipynb`. No agent loop, no tools — that's Lab 11.
+
+## Part A — classify a Product (open-source, no key)
+
+Feel a local model before touching an API. A `transformers` zero-shot pipeline guesses a product's category from its name + description.
+
+```bash
+pip install transformers torch        # one-off, ~700 MB, CPU is fine
+cp ../labs/lab-10-nl-query-filter/starter/classify_products.py .   # from my-catalog/
+```
+
+1. Fill `build_classifier()` — return a `pipeline("zero-shot-classification", model="typeform/distilbert-base-uncased-mnli")`.
+2. Fill `guess_category()` — call the pipeline with `candidate_labels=CATEGORIES`, return the top label (`result["labels"][0]`).
+3. Run `python classify_products.py` → expect a per-row `OK/MISS` table and `N/4 correct`.
+
+**Why this matters:** no prompt, no JSON, no validation — the *task is the model*. Part B is the opposite: a general model you must constrain with a schema. Same goal (a label / a query), two philosophies.
+
+> First run downloads the model (a minute or two). It's cached after that. If your laptop can't spare the space, read the solution and move to Part B — Part A is not a Part B prerequisite.
+
+## Part B — NL query → CatalogQuery
 
 ## Prereqs — OpenAI API
 
@@ -20,8 +40,8 @@ Turn *"electronics under 5000 in stock"* into a **Pydantic-validated `CatalogQue
 
 | Start | End |
 |---|---|
-| `project/checkpoints/day-4-start/` (or your Lab 9) | `catalog/agent.py`: `CatalogQuery`, `parse_nl_query`, `apply_query` |
-| `starter/catalog/agent.py` — schema + `NL_QUERY_SYSTEM` given; **two bodies are TODO** | a REPL where a question returns the right rows |
+| `project/checkpoints/day-4-start/` (or your Lab 9) | Part A: `classify_products.py` runs; Part B: `catalog/agent.py` with `CatalogQuery`, `parse_nl_query`, `apply_query` |
+| `starter/classify_products.py` (Part A) + `starter/catalog/agent.py` — schema + `NL_QUERY_SYSTEM` given; **two bodies TODO** (Part B) | a classifier table + a REPL where a question returns the right rows |
 
 ```bash
 cp ../labs/lab-10-nl-query-filter/starter/catalog/agent.py catalog/   # from my-catalog/
