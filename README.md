@@ -45,7 +45,7 @@ pytest --cov --cov-report=term-missing             # coverage, as CI runs it
 | **1 · Build It** | clean Python → objects → a local API | M1 core · M2 data/files · M3 OOP + dataclass + FastAPI | L1 foundation · L2 persistence · L3 API server |
 | **2 · Automate It** | validation → a typed client → bulk import | M4 Pydantic · M5 REST + decorators · M6 CSV import | L4 Pydantic · L5 `APIClient` · L6 bulk import |
 | **3 · Test It** | pytest → mocking → coverage + CI | M7 pytest + fixtures · M8 mock + parametrize · M9 coverage + CI | L7 unit tests · L8 mocked client · L9 coverage + CI |
-| **4 · AI-enable It** | LLM-as-task-engine + fine-tuning · tools + agent loop · testing AI | M10 structured output + fine-tune · M11 tools + agent loop · M12 testing AI | L10 NL→query · L11 `CatalogAgent` · L12 test the agent |
+| **4 · AI-enable It** | LLM-as-task-engine + fine-tuning · tools + agent loop · testing AI | M10 power of LLMs (APIs · open models · first app) · M11 tools + agent loop · M12 testing AI | L10 classify + NL→query · L11 `CatalogAgent` · L12 test the agent |
 
 ## Self-check graders (Days 1–2)
 `project/start-here/tests/test_lab01..06.py` — students **run** these to check a lab: they **skip** until the lab is built, then go red → green, and **retire in sequence** as later labs supersede earlier ones. Day-3 labs ship no grader — instead the `starter/` test stubs **fail with a `# TODO`** (red) until students implement them (`test_models` / `test_catalog` / `test_client`); turning each green, plus CI passing, is the check.
