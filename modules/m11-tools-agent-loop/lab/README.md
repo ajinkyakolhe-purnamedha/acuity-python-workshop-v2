@@ -1,8 +1,25 @@
-# Lab 11 — Build the `CatalogAgent`
+# Lab 11 — Synthesize, then build the `CatalogAgent`
 
-**~80 min · Day 4 · Module 11** — wrap your `APIClient` methods as LLM-callable **tools** and run the *plan → act → observe* loop.
+**~80 min · Day 4 · Module 11** — both directions of the code↔LLM seam: first let the LLM **process** your `APIClient` output (Part A), then let it **drive** your code as tools (Part B).
 
-Concepts → `codealong/module-11.ipynb`. Tools are Python functions registered with a decorator (the M5 decorators return); the injected `llm_client` is the same seam Day-3 used for `requests.Session`.
+**Part A (~20 min):** raw products in → a plain-English answer, then a validated `CatalogSummary`. Standalone — no agent, no loop.
+**Part B (the core):** wrap your `APIClient` methods as LLM-callable **tools** and run the *plan → act → observe* loop. Concepts → `codealong/module-11.ipynb`. The injected `llm_client` is the Day-3 seam; Lab 12 swaps in a mock.
+
+## Part A — the LLM processes your catalog (code → LLM)
+
+Before the agent *calls* your code, see the LLM *digest* its output. Your `APIClient` returns raw product data; instead of writing aggregation/formatting code, hand it to the LLM.
+
+```bash
+cp ../labs/lab-11-catalog-agent/starter/summarize_catalog.py .   # from my-catalog/
+```
+
+1. Fill `summarize_free_text()` — embed `json.dumps(products)` in a user message, return `response.choices[0].message.content`. No code parses the products.
+2. Fill `summarize_structured()` — same call with `response_format={"type":"json_object"}`, then `CatalogSummary.model_validate_json(raw)`. Validate the LLM's output, exactly like M10 §3.
+3. With the server up (`uvicorn catalog.server:app`), run `python summarize_catalog.py` → a prose summary, then a typed `CatalogSummary`.
+
+**Why this matters:** this *is* the agent's `observe` step — the LLM turning a tool result into an answer. Part B wraps it in a loop where the LLM also picks *which* tool to run.
+
+## Part B — build the `CatalogAgent` (LLM → code)
 
 ## Prereqs — OpenAI API
 
@@ -20,8 +37,8 @@ An LLM that **calls your `APIClient` methods as tools**: it proposes a call, you
 
 | Start | End |
 |---|---|
-| Lab 10 done (`CatalogQuery` + `parse_nl_query`) | `CatalogAgent`: `_build_registry` (4 tools), `ask()` loop, `_invoke_tool` |
-| `starter/catalog/agent.py` — **all plumbing given** (`ToolSpec`, `ToolRegistry`, `@registry.tool`, result types, injected `llm_client`) | tools: `list_products`, `search_products`, `count_by_category`, `update_price` |
+| Lab 10 done (`CatalogQuery` + `parse_nl_query`) | Part A: `summarize_catalog.py` runs; Part B: `CatalogAgent` (`_build_registry` 4 tools, `ask()` loop, `_invoke_tool`) |
+| `starter/summarize_catalog.py` (Part A) + `starter/catalog/agent.py` — **all agent plumbing given** (`ToolSpec`, `ToolRegistry`, `@registry.tool`, result types, injected `llm_client`) (Part B) | tools: `list_products`, `search_products`, `count_by_category`, `update_price` |
 
 ```bash
 cp ../labs/lab-11-catalog-agent/starter/catalog/agent.py catalog/   # from my-catalog/
@@ -70,5 +87,6 @@ The model called `list_products` once, read the data, then answered. Both "answe
 
 ## Stretch
 
+- **Reframework it (the §2b apply):** `pip install pydantic-ai`, then rebuild your agent — `agent = Agent("openai:gpt-4o-mini", deps_type=APIClient)`, four `@agent.tool` functions, `agent.run_sync(question, deps=api)`. The registry + loop vanish; the tools stay identical.
 - Add a `delete_product` tool + a **confirmation step**: the LLM proposes, your code asks y/n, executes only on yes.
 - Swap OpenAI → Anthropic through the injection seam — only `default_openai_client()` and the message-format details change; the registry + loop stay identical because `llm_client` is just a duck-typed dependency.

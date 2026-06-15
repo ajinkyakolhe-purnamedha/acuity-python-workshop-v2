@@ -9,10 +9,70 @@ footer: "Acuity Training · Day 4 of 4"
 <!-- _class: title -->
 
 # Module 11
-## Tools as Python Functions + the Agent Loop
-**~40 min · then 80 min lab** — a "tool" is a function the LLM may call; plan → act → observe
+## Building LLM Applications
+**~40 min · then 80 min lab** — the two directions of the code↔LLM seam: the LLM *processes* your code's output, then *drives* it
 ---
-# 11.1 · The big idea
+# Module 11 — two directions of one seam
+
+1. **Code → LLM** — your Python produces raw data; the LLM **synthesizes** the answer (delete the parsing code)
+2. **LLM → code** — *tool calling*: the LLM decides which of your functions to run
+
+Direction 1 is the agent loop's **`observe` step**, taught on its own first. Then we close the loop.
+---
+<!-- _class: title -->
+
+# Section 1
+## The LLM processes your code's output
+code → LLM · synthesis instead of parsing
+---
+# 1.1 · Stop writing output-processing code
+
+Your Python pulls raw data from several places — a few API calls, some rows, a couple of files. The old way: write merge + parse + format + branch code to turn it into an answer.
+
+**The new way:** hand the raw output to the LLM and ask for the answer.
+
+```python
+raw = [t.__dict__ for t in tickets]          # output returned by your code
+answer = llm.chat.completions.create(model="gpt-4o-mini",
+    messages=[{"role": "user", "content": f"What should on-call look at first?\n{raw}"}]
+).choices[0].message.content
+```
+
+The LLM **is** the processing layer — no parsing code.
+---
+# 1.2 · Free-text is for humans, structure is for code
+
+A prose answer is great for a person. When the *next line of code* needs the result, ask the LLM to fill a shape — and validate it, exactly like M10 §3.
+
+```python
+class TicketDigest(BaseModel):
+    open_count: int
+    top_priority: str
+    headline: str
+
+digest = TicketDigest.model_validate_json(raw_json)   # untrusted output → typed
+```
+
+Same boundary discipline as Day 2 — now on the LLM's synthesis of *your* data.
+---
+# 1.3 · This is the agent's `observe` step
+
+```text
+§1        code output → LLM → answer                           (one shot)
+agent     [ LLM picks a tool → run it → feed result back ] → answer   (a loop)
+```
+
+§1 is half of an agent: the LLM digesting a result. §2 adds the other half — the LLM choosing *which* of your functions to run. Same synthesis, now inside a loop.
+
+<div class="code-along">▶ Code-along now → notebook: module-11 §1 — synthesize raw tickets free-text, then as a validated TicketDigest</div>
+---
+<!-- _class: title -->
+
+# Section 2a
+## The agent calls your code
+LLM → code · plan → act → observe (build it by hand)
+---
+# 2a.1 · The big idea
 
 > In GenAI, a **"tool"** is just a Python function the LLM is allowed to call.
 
@@ -23,7 +83,7 @@ No magic. No framework required. You hand the LLM:
 The LLM returns: *"Call `search_products` with `{"term": "keyboard"}`."*
 Your code: looks it up, calls it, sends the result back, lets the LLM decide what's next.
 ---
-# 11.2 · A tool is the M5 decorator, reimagined
+# 2a.2 · A tool is the M5 decorator, reimagined
 
 ```python
 @registry.tool(
@@ -39,7 +99,7 @@ def search_products(term: str) -> list[dict]:
 
 The decorator stamps metadata on the function and registers it — **the Day-1 / Day-2 M5 decorators return**, now describing tools to an LLM.
 ---
-# 11.3 · Tool schema — what the LLM sees
+# 2a.3 · Tool schema — what the LLM sees
 
 ```json
 { "type": "function",
@@ -54,7 +114,7 @@ The decorator stamps metadata on the function and registers it — **the Day-1 /
 
 The few words of `description=` are the **most important text in your codebase** for an agent — the LLM picks tools by reading them. Write them like API docs.
 ---
-# 11.4 · The agent loop
+# 2a.4 · The agent loop
 
 ```text
 ┌────────────────────────────────────┐
@@ -74,7 +134,7 @@ The few words of `description=` are the **most important text in your codebase**
 
 Plan (LLM) → act (your code runs the tool) → observe (feed the result back) → repeat.
 ---
-# 11.5 · Chaining the tool result back (`tool_call_id`)
+# 2a.5 · Chaining the tool result back (`tool_call_id`)
 
 **The #1 lab-breakage point.** When the LLM asks for a tool, you append **two kinds** of message before the next call:
 
@@ -88,7 +148,7 @@ for call in msg.tool_calls:                 # 2. one tool msg PER call
 
 Each `tool` message **must** carry the matching `tool_call_id`. Miss it, or skip the assistant message, and the next API call 400s.
 ---
-# 11.6 · The agent loop, in code
+# 2a.6 · The agent loop, in code
 
 ```python
 def ask(self, user_prompt: str) -> AgentResult:
@@ -111,7 +171,7 @@ def ask(self, user_prompt: str) -> AgentResult:
 
 About 30 lines. That's the whole "agent".
 ---
-# 11.7 · Always cap `max_steps`
+# 2a.7 · Always cap `max_steps`
 
 ```python
 def ask(self, prompt):
@@ -122,22 +182,50 @@ def ask(self, prompt):
 
 Without a cap, a confused model loops forever, burning tokens. With a cap, you **fail loudly**. M12's tests will *assert* this raises — that's how you prove the safety net holds.
 
-<div class="code-along">▶ Code-along now → notebook: module-11 cell 8 — register a tool, run ask() through one plan→act→observe step, watch the tool messages chain</div>
+<div class="code-along">▶ Code-along now → notebook: module-11 §2a — register a tool, run ask() through one plan→act→observe step, watch the tool messages chain</div>
 ---
-# 11.8 · Memory & context, briefly
+<!-- _class: title -->
 
-- It's **more Python around the LLM** — a session-keyed DB, a RAG retriever — **not more LLM magic.**
+# Section 2b
+## The same agent, with a framework
+you don't hand-roll the loop forever
+---
+# 2b.1 · The framework removes the typing, not the understanding
 
-We're not building memory today; the pattern is identical to everything else: your code holds the state, the LLM just reads and writes strings.
+The loop you just wrote — `tool_call_id` chaining, `max_steps`, `_invoke_tool` — is exactly what a framework does for you. Rebuild the SAME agent in **Pydantic AI**:
+
+```python
+agent = Agent("openai:gpt-4o-mini", deps_type=list)
+
+@agent.tool
+def search_tickets(ctx: RunContext[list], term: str) -> list[dict]:
+    """Find tickets whose subject contains term."""
+    return [t.__dict__ for t in ctx.deps if term.lower() in t.subject.lower()]
+```
+
+Schema from type hints + docstring; the loop is gone. `RunContext.deps` is the Day-3 injection seam again. *(OpenAI Agents SDK is the other common choice — same idea, OpenAI-native.)*
+---
+# 2b.2 · Why we built it by hand first
+
+| By hand (Lab 11) | Framework |
+|---|---|
+| `ToolRegistry` + `@registry.tool(parameters={...})` | `@agent.tool` — schema auto-derived |
+| `ask()` loop, `tool_call_id` chaining | `agent.run_sync(...)` — hidden |
+| `max_steps` → `AgentError` | built-in turn limit |
+| ~80 lines | ~15 lines |
+
+When a real agent breaks — a `tool_call_id` 400, a runaway loop — whoever hand-rolled it debugs in minutes. **Memory & context** are the same story: more Python around the LLM (a session DB, a RAG retriever), not more magic.
+
+<div class="code-along">▶ Code-along now → notebook: module-11 §2b — the same agent in Pydantic AI</div>
 ---
 <!-- _class: lab -->
 
-# 🧪 Lab 11 — Build the `CatalogAgent`
+# 🧪 Lab 11 — Synthesize, then build the `CatalogAgent`
 
-**80 min** · open `labs/lab-11-catalog-agent.md`
+**80 min** · open `labs/lab-11-catalog-agent/README.md`
 
-You'll build:
-- `ToolSpec` + `ToolRegistry` + `@registry.tool(...)` decorator
-- `CatalogAgent.ask()` running plan → act → observe, with `tool_call_id` chaining
-- Four tools wrapping the Day-2 `APIClient`; `max_steps` cap + `AgentError`
-- A demo: *"what's our most expensive product?"* → tool call → answer
+**Part A (~20 min):** the LLM processes your `APIClient` output — raw products in → a plain-English answer, then a validated `CatalogSummary`.
+
+**Part B (the core):** build the hand-rolled `CatalogAgent` — `@registry.tool` ×4, `ask()` loop with `tool_call_id` chaining, `max_steps` + `AgentError`.
+
+**Stretch:** rebuild Part B's agent in Pydantic AI — watch the loop vanish.
