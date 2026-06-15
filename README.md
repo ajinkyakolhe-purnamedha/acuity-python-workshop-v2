@@ -8,12 +8,15 @@ Delivery kit for the 4-day workshop. One connected project — a **Product Catal
 **Build it** (D1) → **Automate it** (D2: a typed `APIClient` drives the server) → **Test it** (D3: a suite + CI lock it down) → **AI-enable it** (D4: an agent whose tools *are* the client methods). The dependency-injection seam (`requests.Session` → `llm_client`) is the through-line.
 
 ## Layout
+One folder per module (`modules/mNN-slug/`), each self-contained: `slides-<slug>.md` + code-along + `lab/`.
+
 | Path | What |
 |---|---|
-| `deck/day-N.md` | Marp slides, one deck per day (render to PDF) |
-| `codealong/module-N.ipynb` | M1–M6: instructor types the **BankAccount** story live; M10–M12: the **support-ticket** story (tasks → `TicketAgent` → testing it) — runs headless via an injected fake LLM, no API key |
-| `codealong/module-N/` | M7–M9: file-based test scripts (run `pytest`) + two instructor **live-build** beats |
-| `labs/lab-NN-*/` | all 12 labs: a `README.md` guide + a `starter/` scaffold (skeleton + `# TODO`s) students fill |
+| `modules/mNN-*/slides-mNN-*.md` | Marp slides for that module (a day = 3 modules; the day-intro slides ride with that day's first module). Render to PDF |
+| `modules/mNN-*/codealong-mNN-*.ipynb` | M1–M6: instructor types the **BankAccount** story live; M10–M12: the **support-ticket** story (tasks → `TicketAgent` → testing it) — runs headless via an injected fake LLM, no API key |
+| `modules/mNN-*/codealong-mNN-*/` | M7–M9: file-based test scripts (run `pytest`) + two instructor **live-build** beats |
+| `modules/mNN-*/lab/` | the module's lab: a `README.md` guide + a `starter/` scaffold (skeleton + `# TODO`s) students fill |
+| `_extras-day4-transformers/` | supplementary Hugging Face / Transformers notebooks (not part of the M10–M12 OpenAI track) |
 | `project/start-here/` | Day-1 baseline students copy to `my-catalog/` + the self-check graders (`test_lab01..06`) |
 | `project/checkpoints/day-N-start/` | Catch-up baselines — the project at the **start** of Days 2–4 |
 | `project/solution/` | Reference solution = Day-4 end state |
@@ -22,9 +25,10 @@ Delivery kit for the 4-day workshop. One connected project — a **Product Catal
 
 ## Quick start
 ```bash
-# Slides (Marp CLI — npm i -g @marp-team/marp-cli)
-marp deck/day-1.md --theme-set deck/theme.css --pdf -o day-1.pdf
-marp deck/day-1.md --preview                      # live
+# Slides (Marp CLI — npm i -g @marp-team/marp-cli; run from acuity-course-kit/ so .marprc.yml registers the theme)
+marp modules/m01-python-core/slides-m01-python-core.md --pdf      # one module
+marp modules/m01-python-core/slides-m01-python-core.md --preview  # live
+for d in modules/m*/slides-*.md; do marp "$d" --pdf; done         # all 12
 
 # Project (run inside any checkpoint or the solution)
 cd project/solution

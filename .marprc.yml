@@ -1,6 +1,6 @@
-# Marp CLI config — auto-loaded when running `marp` from client_docs/.
+# Marp CLI config — auto-loaded when running `marp` from acuity-course-kit/.
 # Registers the custom `acuity` theme so deck commands don't need --theme-set,
-# and allows the decks to reference local files (theme.css, images).
+# and allows the per-module slides to reference local files (theme.css, images).
 allowLocalFiles: true
 themeSet:
-  - ./deck/theme.css
+  - ./theme.css
